@@ -5,28 +5,38 @@ mainmenu "CTK Coreutils Configuration"
 config BUILD_DIR
     string "Build directory"
     default "build"
-    help
-      Directory where compiled binaries will be placed
 
 config PREFIX
     string "Installation prefix"
     default "/usr/local"
-    help
-      Installation prefix path
+
+menu "Build Options"
 
 config ENABLE_COLOR
-    bool "Enable color output support"
+    bool "Enable color support"
     default y
     help
-      Enable colored output for utilities like ls, grep, etc.
+        Enable ANSI color codes in output
 
-config ENABLE_NLS
-    bool "Enable Native Language Support"
+config OPTIMIZATION_LEVEL
+    int "Optimization level (0-3)"
+    range 0 3
+    default 2
+
+config DEBUG_MODE
+    bool "Debug mode"
     default n
     help
-      Enable internationalization support
+        Enable debug symbols and assertions
 
-# Utilities selection
+config STATIC_BUILD
+    bool "Static build"
+    default n
+    help
+        Build statically linked binaries
+
+endmenu
+
 menu "Utilities"
 
 config UTIL_LS
@@ -42,7 +52,7 @@ config UTIL_CP
     default y
 
 config UTIL_MV
-    bool "mv - move files"
+    bool "mv - move/rename files"
     default y
 
 config UTIL_RM
@@ -50,11 +60,11 @@ config UTIL_RM
     default y
 
 config UTIL_MKDIR
-    bool "mkdir - make directories"
+    bool "mkdir - create directories"
     default y
 
 config UTIL_ECHO
-    bool "echo - display a line of text"
+    bool "echo - display text"
     default y
 
 config UTIL_PWD
@@ -66,7 +76,7 @@ config UTIL_CHMOD
     default y
 
 config UTIL_LN
-    bool "ln - make links"
+    bool "ln - create links"
     default y
 
 config UTIL_HEAD
@@ -78,42 +88,39 @@ config UTIL_TAIL
     default y
 
 config UTIL_WC
-    bool "wc - word, line, character count"
+    bool "wc - word/line/byte count"
     default y
 
 config UTIL_SORT
-    bool "sort - sort lines of text"
+    bool "sort - sort lines"
     default y
 
 config UTIL_UNIQ
-    bool "uniq - report or omit repeated lines"
+    bool "uniq - report/omit repeated lines"
     default y
 
 config UTIL_GREP
-    bool "grep - search patterns in files"
+    bool "grep - search patterns"
     default y
 
 endmenu
 
-menu "Advanced Options"
+menu "Advanced Features"
 
-config OPTIMIZATION_LEVEL
-    int "Optimization level"
-    range 0 3
-    default 2
+config SUPPORT_UTF8
+    bool "UTF-8 support"
+    default y
     help
-      Compiler optimization level (0-3)
+        Enable proper UTF-8 character handling
 
-config DEBUG_MODE
-    bool "Enable debug mode"
+config LARGE_FILE_SUPPORT
+    bool "Large file support (>2GB)"
+    default y
+
+config POSIX_STRICT
+    bool "Strict POSIX compliance"
     default n
     help
-      Compile with debug symbols and additional checks
-
-config STATIC_BUILD
-    bool "Build static binaries"
-    default n
-    help
-      Link binaries statically for maximum portability
+        Disable GNU extensions for maximum portability
 
 endmenu
