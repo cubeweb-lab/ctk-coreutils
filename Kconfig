@@ -1,0 +1,119 @@
+# CTK Coreutils Configuration
+
+mainmenu "CTK Coreutils Configuration"
+
+config BUILD_DIR
+    string "Build directory"
+    default "build"
+    help
+      Directory where compiled binaries will be placed
+
+config PREFIX
+    string "Installation prefix"
+    default "/usr/local"
+    help
+      Installation prefix path
+
+config ENABLE_COLOR
+    bool "Enable color output support"
+    default y
+    help
+      Enable colored output for utilities like ls, grep, etc.
+
+config ENABLE_NLS
+    bool "Enable Native Language Support"
+    default n
+    help
+      Enable internationalization support
+
+# Utilities selection
+menu "Utilities"
+
+config UTIL_LS
+    bool "ls - list directory contents"
+    default y
+
+config UTIL_CAT
+    bool "cat - concatenate files"
+    default y
+
+config UTIL_CP
+    bool "cp - copy files"
+    default y
+
+config UTIL_MV
+    bool "mv - move files"
+    default y
+
+config UTIL_RM
+    bool "rm - remove files"
+    default y
+
+config UTIL_MKDIR
+    bool "mkdir - make directories"
+    default y
+
+config UTIL_ECHO
+    bool "echo - display a line of text"
+    default y
+
+config UTIL_PWD
+    bool "pwd - print working directory"
+    default y
+
+config UTIL_CHMOD
+    bool "chmod - change file permissions"
+    default y
+
+config UTIL_LN
+    bool "ln - make links"
+    default y
+
+config UTIL_HEAD
+    bool "head - output first part of files"
+    default y
+
+config UTIL_TAIL
+    bool "tail - output last part of files"
+    default y
+
+config UTIL_WC
+    bool "wc - word, line, character count"
+    default y
+
+config UTIL_SORT
+    bool "sort - sort lines of text"
+    default y
+
+config UTIL_UNIQ
+    bool "uniq - report or omit repeated lines"
+    default y
+
+config UTIL_GREP
+    bool "grep - search patterns in files"
+    default y
+
+endmenu
+
+menu "Advanced Options"
+
+config OPTIMIZATION_LEVEL
+    int "Optimization level"
+    range 0 3
+    default 2
+    help
+      Compiler optimization level (0-3)
+
+config DEBUG_MODE
+    bool "Enable debug mode"
+    default n
+    help
+      Compile with debug symbols and additional checks
+
+config STATIC_BUILD
+    bool "Build static binaries"
+    default n
+    help
+      Link binaries statically for maximum portability
+
+endmenu
