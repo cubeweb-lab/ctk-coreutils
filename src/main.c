@@ -1,16 +1,16 @@
 /*
- * CTK Coreutils - Main entry point
- * Dispatches to specific utility based on argv[0]
+ * CTK Coreutils - Main entry point dispatcher
  */
 
 #include "ctk.h"
 #include "ctk_main.h"
+#include "autoconf.h"
 #include <string.h>
 #include <libgen.h>
+#include <stdio.h>
 
 #ifdef CTK_SINGLE_BINARY
 
-/* Table of commands */
 const ctk_cmd_t ctk_commands[] = {
     #ifdef UTIL_LS
     { "ls", cmd_ls },
@@ -66,26 +66,25 @@ const ctk_cmd_t ctk_commands[] = {
 int main(int argc, char *argv[]) {
     if (argc < 2) {
         fprintf(stderr, "CTK Coreutils %s\n", CTK_VERSION);
-        fprintf(stderr, "Usage: ctk <command> [arguments]\n");
+        fprintf(stderr, "Usage: ctkbox <command> [arguments]\n");
         fprintf(stderr, "Available commands:\n");
 
+        int count = 0;
         for (int i = 0; ctk_commands[i].name != NULL; i++) {
             fprintf(stderr, "  %s\n", ctk_commands[i].name);
+            count++;
         }
+        if (count == 0) fprintf(stderr, "  (No utilities enabled)\n");
         return EXIT_USAGE;
     }
 
     const char *cmd_name = argv[1];
 
-    /* Handle --cmd flag if called as just 'ctk' */
-    if (strcmp(argv[0], "ctk") == 0 || strcmp(basename(argv[0]), "ctk") == 0) {
-        /* Standard busybox style: ctk ls ... */
-        /* Shift arguments */
+    if (strcmp(basename(argv[0]), "ctkbox") == 0) {
         argv++;
         argc--;
         cmd_name = argv[0];
     } else {
-        /* Called via symlink: /usr/bin/ls -> ctk */
         cmd_name = basename(argv[0]);
     }
 
@@ -100,6 +99,4 @@ int main(int argc, char *argv[]) {
 }
 
 #else
-/* Normal mode: each utility has its own main() */
-/* This file is empty in normal mode */
 #endif

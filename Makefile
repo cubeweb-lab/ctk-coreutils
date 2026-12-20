@@ -1,6 +1,6 @@
 # CTK Coreutils Makefile
 
-# 1. Generate a temporary config file without CONFIG_ prefix if .config exists
+# Load config
 ifeq ($(wildcard .config),.config)
     $(shell sed 's/^CONFIG_//' .config > .config.tmp)
     -include .config.tmp
@@ -47,15 +47,12 @@ endif
 LIB_SRCS = lib/ctk.c lib/args.c lib/color.c lib/format.c
 LIB_OBJS = $(LIB_SRCS:.c=.o)
 
-# Sysdeps objects
 SYSDEPS_SRCS = $(wildcard $(SYSDEPS_DIR)/*.c)
 SYSDEPS_OBJS = $(SYSDEPS_SRCS:.c=.o)
 
 UTIL_SRCS =
 
-# Logic to fill UTIL_SRCS based on config
 ifeq ($(wildcard .config),)
-    # Default if no config
     UTIL_SRCS = src/ls.c src/cat.c src/cp.c src/mv.c src/rm.c src/mkdir.c src/echo.c src/pwd.c
 else
     ifeq ($(UTIL_LS),y)
@@ -108,12 +105,12 @@ else
     endif
 endif
 
-.PHONY: all clean install defconfig config menuconfig tkconfig help
+.PHONY: all clean install defconfig config menuconfig tkconfig help autoconf
 
-all: $(BUILD_DIR) $(LIB_OBJS) $(SYSDEPS_OBJS)
+all: autoconf $(BUILD_DIR) $(LIB_OBJS) $(SYSDEPS_OBJS)
 ifeq ($(SINGLE_BINARY),y)
-	@echo "Building single binary 'ctk' (BusyBox-like)..."
-	$(CC) $(CFLAGS) $(LIB_OBJS) $(SYSDEPS_OBJS) $(UTIL_SRCS) src/main.c $(LDFLAGS) -o $(BUILD_DIR)/ctk
+	@echo "Building single binary 'ctkbox'..."
+	$(CC) $(CFLAGS) $(LIB_OBJS) $(SYSDEPS_OBJS) $(UTIL_SRCS) src/main.c $(LDFLAGS) -o $(BUILD_DIR)/ctkbox
 else
 	@echo "Building individual utilities..."
 	for src in $(UTIL_SRCS); do \
@@ -121,6 +118,16 @@ else
 		$(CC) $(CFLAGS) $$src $(LIB_OBJS) $(SYSDEPS_OBJS) $(LDFLAGS) -o $(BUILD_DIR)/$$base; \
 	done
 endif
+
+# Generate autoconf.h based on .config
+autoconf:
+	@echo "/* Auto-generated configuration */" > include/autoconf.h
+	@echo "#ifndef AUTOCONF_H" >> include/autoconf.h
+	@echo "#define AUTOCONF_H" >> include/autoconf.h
+	@if [ -f .config ]; then \
+		grep '=y' .config | sed 's/=y$$//' | sed 's/^/#define /' >> include/autoconf.h; \
+	fi
+	@echo "#endif /* AUTOCONF_H */" >> include/autoconf.h
 
 $(BUILD_DIR):
 	mkdir -p $(BUILD_DIR)
@@ -131,11 +138,11 @@ $(BUILD_DIR):
 install: all
 	mkdir -p $(DESTDIR)$(PREFIX)/bin
 ifeq ($(SINGLE_BINARY),y)
-	install -m 755 $(BUILD_DIR)/ctk $(DESTDIR)$(PREFIX)/bin/ctk
-	@echo "Creating symlinks for utilities..."
+	install -m 755 $(BUILD_DIR)/ctkbox $(DESTDIR)$(PREFIX)/bin/ctkbox
+	@echo "Creating symlinks..."
 	for src in $(UTIL_SRCS); do \
 		base=$$(basename $$src .c); \
-		ln -sf ctk $(DESTDIR)$(PREFIX)/bin/$$base; \
+		ln -sf ctkbox $(DESTDIR)$(PREFIX)/bin/$$base; \
 	done
 else
 	for src in $(UTIL_SRCS); do \
@@ -145,14 +152,11 @@ else
 endif
 
 clean:
-	rm -rf $(BUILD_DIR) *.o lib/*.o .config.tmp
+	rm -rf $(BUILD_DIR) *.o lib/*.o .config.tmp include/autoconf.h
 
 defconfig:
 	cp configs/defconfig .config
 	@echo "Default configuration created (.config)"
-
-config:
-	@echo "Use 'make menuconfig' or 'make tkconfig' for interactive setup."
 
 menuconfig:
 	@which kconfig-mconf > /dev/null 2>&1 || { echo "kconfig-mconf not found"; exit 1; }
