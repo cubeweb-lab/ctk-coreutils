@@ -35,6 +35,20 @@ config STATIC_BUILD
     help
         Build statically linked binaries
 
+config SINGLE_BINARY
+    bool "Single binary mode (BusyBox-like)"
+    default n
+    help
+        Compile all utilities into a single 'ctk' binary.
+        The utility is selected based on argv[0] or --cmd option.
+
+config SYSDEPS_DIR
+    string "System dependencies directory"
+    default "sysdeps/gnu-linux-x86_64"
+    help
+        Path to the directory containing platform-specific
+        implementations (e.g., sysdeps/setunix-x86_64).
+
 endmenu
 
 menu "Utilities"
@@ -110,8 +124,6 @@ menu "Advanced Features"
 config SUPPORT_UTF8
     bool "UTF-8 support"
     default y
-    help
-        Enable proper UTF-8 character handling
 
 config LARGE_FILE_SUPPORT
     bool "Large file support (>2GB)"
@@ -120,7 +132,5 @@ config LARGE_FILE_SUPPORT
 config POSIX_STRICT
     bool "Strict POSIX compliance"
     default n
-    help
-        Disable GNU extensions for maximum portability
 
 endmenu

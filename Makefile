@@ -1,17 +1,22 @@
 # CTK Coreutils Makefile
 
-# Include generated config
--include .config
+# 1. Generate a temporary config file without CONFIG_ prefix if .config exists
+ifeq ($(wildcard .config),.config)
+    $(shell sed 's/^CONFIG_//' .config > .config.tmp)
+    -include .config.tmp
+    $(shell rm -f .config.tmp)
+else
+    -include .config
+endif
 
-# Default values if not set by config
 BUILD_DIR ?= build
 PREFIX ?= /usr/local
 ENABLE_COLOR ?= y
 OPTIMIZATION_LEVEL ?= 2
 DEBUG_MODE ?= n
 STATIC_BUILD ?= n
+SINGLE_BINARY ?= n
 
-# Compiler settings
 CC ?= gcc
 CFLAGS = -Wall -Wextra -pedantic
 CFLAGS += -O$(OPTIMIZATION_LEVEL)
@@ -25,166 +30,130 @@ ifeq ($(STATIC_BUILD),y)
     LDFLAGS += -static
 endif
 
-# Conditional compilation flags
 ifeq ($(ENABLE_COLOR),y)
     CFLAGS += -DCTK_ENABLE_COLOR
 endif
 
-# Source files
+ifeq ($(SINGLE_BINARY),y)
+    CFLAGS += -DCTK_SINGLE_BINARY
+endif
+
+# Sysdeps support
+SYSDEPS_DIR ?= sysdeps/posix-generic
+ifdef SYSDEPS_DIR
+    CFLAGS += -I$(SYSDEPS_DIR)
+endif
+
 LIB_SRCS = lib/ctk.c lib/args.c lib/color.c lib/format.c
+LIB_OBJS = $(LIB_SRCS:.c=.o)
+
+# Sysdeps objects
+SYSDEPS_SRCS = $(wildcard $(SYSDEPS_DIR)/*.c)
+SYSDEPS_OBJS = $(SYSDEPS_SRCS:.c=.o)
+
 UTIL_SRCS =
 
-# Add utilities based on config
-ifeq ($(UTIL_LS),y)
-    UTIL_SRCS += src/ls.c
-endif
-ifeq ($(UTIL_CAT),y)
-    UTIL_SRCS += src/cat.c
-endif
-ifeq ($(UTIL_CP),y)
-    UTIL_SRCS += src/cp.c
-endif
-ifeq ($(UTIL_MV),y)
-    UTIL_SRCS += src/mv.c
-endif
-ifeq ($(UTIL_RM),y)
-    UTIL_SRCS += src/rm.c
-endif
-ifeq ($(UTIL_MKDIR),y)
-    UTIL_SRCS += src/mkdir.c
-endif
-ifeq ($(UTIL_ECHO),y)
-    UTIL_SRCS += src/echo.c
-endif
-ifeq ($(UTIL_PWD),y)
-    UTIL_SRCS += src/pwd.c
-endif
-ifeq ($(UTIL_CHMOD),y)
-    UTIL_SRCS += src/chmod.c
-endif
-ifeq ($(UTIL_LN),y)
-    UTIL_SRCS += src/ln.c
-endif
-ifeq ($(UTIL_HEAD),y)
-    UTIL_SRCS += src/head.c
-endif
-ifeq ($(UTIL_TAIL),y)
-    UTIL_SRCS += src/tail.c
-endif
-ifeq ($(UTIL_WC),y)
-    UTIL_SRCS += src/wc.c
-endif
-ifeq ($(UTIL_SORT),y)
-    UTIL_SRCS += src/sort.c
-endif
-ifeq ($(UTIL_UNIQ),y)
-    UTIL_SRCS += src/uniq.c
-endif
-ifeq ($(UTIL_GREP),y)
-    UTIL_SRCS += src/grep.c
+# Logic to fill UTIL_SRCS based on config
+ifeq ($(wildcard .config),)
+    # Default if no config
+    UTIL_SRCS = src/ls.c src/cat.c src/cp.c src/mv.c src/rm.c src/mkdir.c src/echo.c src/pwd.c
+else
+    ifeq ($(UTIL_LS),y)
+        UTIL_SRCS += src/ls.c
+    endif
+    ifeq ($(UTIL_CAT),y)
+        UTIL_SRCS += src/cat.c
+    endif
+    ifeq ($(UTIL_CP),y)
+        UTIL_SRCS += src/cp.c
+    endif
+    ifeq ($(UTIL_MV),y)
+        UTIL_SRCS += src/mv.c
+    endif
+    ifeq ($(UTIL_RM),y)
+        UTIL_SRCS += src/rm.c
+    endif
+    ifeq ($(UTIL_MKDIR),y)
+        UTIL_SRCS += src/mkdir.c
+    endif
+    ifeq ($(UTIL_ECHO),y)
+        UTIL_SRCS += src/echo.c
+    endif
+    ifeq ($(UTIL_PWD),y)
+        UTIL_SRCS += src/pwd.c
+    endif
+    ifeq ($(UTIL_CHMOD),y)
+        UTIL_SRCS += src/chmod.c
+    endif
+    ifeq ($(UTIL_LN),y)
+        UTIL_SRCS += src/ln.c
+    endif
+    ifeq ($(UTIL_HEAD),y)
+        UTIL_SRCS += src/head.c
+    endif
+    ifeq ($(UTIL_TAIL),y)
+        UTIL_SRCS += src/tail.c
+    endif
+    ifeq ($(UTIL_WC),y)
+        UTIL_SRCS += src/wc.c
+    endif
+    ifeq ($(UTIL_SORT),y)
+        UTIL_SRCS += src/sort.c
+    endif
+    ifeq ($(UTIL_UNIQ),y)
+        UTIL_SRCS += src/uniq.c
+    endif
+    ifeq ($(UTIL_GREP),y)
+        UTIL_SRCS += src/grep.c
+    endif
 endif
 
-# Object files
-LIB_OBJS = $(LIB_SRCS:.c=.o)
-UTIL_OBJS = $(UTIL_SRCS:.c=.o)
+.PHONY: all clean install defconfig config menuconfig tkconfig help
 
-# Binary names
-BINARIES = $(notdir $(UTIL_SRCS:.c=))
-
-.PHONY: all clean install menuconfig tkconfig config help
-
-all: $(BUILD_DIR) $(BINARIES)
+all: $(BUILD_DIR) $(LIB_OBJS) $(SYSDEPS_OBJS)
+ifeq ($(SINGLE_BINARY),y)
+	@echo "Building single binary 'ctk' (BusyBox-like)..."
+	$(CC) $(CFLAGS) $(LIB_OBJS) $(SYSDEPS_OBJS) $(UTIL_SRCS) src/main.c $(LDFLAGS) -o $(BUILD_DIR)/ctk
+else
+	@echo "Building individual utilities..."
+	for src in $(UTIL_SRCS); do \
+		base=$$(basename $$src .c); \
+		$(CC) $(CFLAGS) $$src $(LIB_OBJS) $(SYSDEPS_OBJS) $(LDFLAGS) -o $(BUILD_DIR)/$$base; \
+	done
+endif
 
 $(BUILD_DIR):
 	mkdir -p $(BUILD_DIR)
 
-# Build each utility
-$(BINARIES): %: src/%.c $(LIB_OBJS)
-	$(CC) $(CFLAGS) $< $(LIB_OBJS) $(LDFLAGS) -o $(BUILD_DIR)/$@
-
-# Compile library objects
 %.o: %.c
 	$(CC) $(CFLAGS) -c $< -o $@
 
 install: all
 	mkdir -p $(DESTDIR)$(PREFIX)/bin
-	for bin in $(BINARIES); do \
-		install -m 755 $(BUILD_DIR)/$$bin $(DESTDIR)$(PREFIX)/bin/$$bin; \
+ifeq ($(SINGLE_BINARY),y)
+	install -m 755 $(BUILD_DIR)/ctk $(DESTDIR)$(PREFIX)/bin/ctk
+	@echo "Creating symlinks for utilities..."
+	for src in $(UTIL_SRCS); do \
+		base=$$(basename $$src .c); \
+		ln -sf ctk $(DESTDIR)$(PREFIX)/bin/$$base; \
 	done
+else
+	for src in $(UTIL_SRCS); do \
+		base=$$(basename $$src .c); \
+		install -m 755 $(BUILD_DIR)/$$base $(DESTDIR)$(PREFIX)/bin/$$base; \
+	done
+endif
 
 clean:
-	rm -rf $(BUILD_DIR) *.o lib/*.o
+	rm -rf $(BUILD_DIR) *.o lib/*.o .config.tmp
 
-# Interactive text-based configuration
+defconfig:
+	cp configs/defconfig .config
+	@echo "Default configuration created (.config)"
+
 config:
-	@echo "========================================="
-	@echo "  CTK Coreutils Configuration"
-	@echo "========================================="
-	@echo ""
-	@echo "Build Options:"
-	@read -p "Build directory [build]: " BUILD_DIR; \
-	BUILD_DIR=$${BUILD_DIR:-build}; \
-	read -p "Installation prefix [/usr/local]: " PREFIX; \
-	PREFIX=$${PREFIX:-/usr/local}; \
-	read -p "Enable color support? (y/n) [y]: " ENABLE_COLOR; \
-	ENABLE_COLOR=$${ENABLE_COLOR:-y}; \
-	read -p "Optimization level (0-3) [2]: " OPT_LEVEL; \
-	OPT_LEVEL=$${OPT_LEVEL:-2}; \
-	read -p "Debug mode? (y/n) [n]: " DEBUG_MODE; \
-	DEBUG_MODE=$${DEBUG_MODE:-n}; \
-	read -p "Static build? (y/n) [n]: " STATIC_BUILD; \
-	STATIC_BUILD=$${STATIC_BUILD:-n}; \
-	echo ""; \
-	echo "Utilities (y/n):"; \
-	read -p "  ls? [y]: " UTIL_LS; UTIL_LS=$${UTIL_LS:-y}; \
-	read -p "  cat? [y]: " UTIL_CAT; UTIL_CAT=$${UTIL_CAT:-y}; \
-	read -p "  cp? [y]: " UTIL_CP; UTIL_CP=$${UTIL_CP:-y}; \
-	read -p "  mv? [y]: " UTIL_MV; UTIL_MV=$${UTIL_MV:-y}; \
-	read -p "  rm? [y]: " UTIL_RM; UTIL_RM=$${UTIL_RM:-y}; \
-	read -p "  mkdir? [y]: " UTIL_MKDIR; UTIL_MKDIR=$${UTIL_MKDIR:-y}; \
-	read -p "  echo? [y]: " UTIL_ECHO; UTIL_ECHO=$${UTIL_ECHO:-y}; \
-	read -p "  pwd? [y]: " UTIL_PWD; UTIL_PWD=$${UTIL_PWD:-y}; \
-	read -p "  chmod? [y]: " UTIL_CHMOD; UTIL_CHMOD=$${UTIL_CHMOD:-y}; \
-	read -p "  ln? [y]: " UTIL_LN; UTIL_LN=$${UTIL_LN:-y}; \
-	read -p "  head? [y]: " UTIL_HEAD; UTIL_HEAD=$${UTIL_HEAD:-y}; \
-	read -p "  tail? [y]: " UTIL_TAIL; UTIL_TAIL=$${UTIL_TAIL:-y}; \
-	read -p "  wc? [y]: " UTIL_WC; UTIL_WC=$${UTIL_WC:-y}; \
-	read -p "  sort? [y]: " UTIL_SORT; UTIL_SORT=$${UTIL_SORT:-y}; \
-	read -p "  uniq? [y]: " UTIL_UNIQ; UTIL_UNIQ=$${UTIL_UNIQ:-y}; \
-	read -p "  grep? [y]: " UTIL_GREP; UTIL_GREP=$${UTIL_GREP:-y}; \
-	echo ""; \
-	echo "Generating .config..."; \
-	echo "# CTK Coreutils Configuration" > .config; \
-	echo "# Generated by make config" >> .config; \
-	echo "" >> .config; \
-	echo "BUILD_DIR=$$BUILD_DIR" >> .config; \
-	echo "PREFIX=$$PREFIX" >> .config; \
-	echo "ENABLE_COLOR=$$ENABLE_COLOR" >> .config; \
-	echo "OPTIMIZATION_LEVEL=$$OPT_LEVEL" >> .config; \
-	echo "DEBUG_MODE=$$DEBUG_MODE" >> .config; \
-	echo "STATIC_BUILD=$$STATIC_BUILD" >> .config; \
-	echo "" >> .config; \
-	echo "# Utilities" >> .config; \
-	echo "UTIL_LS=$$UTIL_LS" >> .config; \
-	echo "UTIL_CAT=$$UTIL_CAT" >> .config; \
-	echo "UTIL_CP=$$UTIL_CP" >> .config; \
-	echo "UTIL_MV=$$UTIL_MV" >> .config; \
-	echo "UTIL_RM=$$UTIL_RM" >> .config; \
-	echo "UTIL_MKDIR=$$UTIL_MKDIR" >> .config; \
-	echo "UTIL_ECHO=$$UTIL_ECHO" >> .config; \
-	echo "UTIL_PWD=$$UTIL_PWD" >> .config; \
-	echo "UTIL_CHMOD=$$UTIL_CHMOD" >> .config; \
-	echo "UTIL_LN=$$UTIL_LN" >> .config; \
-	echo "UTIL_HEAD=$$UTIL_HEAD" >> .config; \
-	echo "UTIL_TAIL=$$UTIL_TAIL" >> .config; \
-	echo "UTIL_WC=$$UTIL_WC" >> .config; \
-	echo "UTIL_SORT=$$UTIL_SORT" >> .config; \
-	echo "UTIL_UNIQ=$$UTIL_UNIQ" >> .config; \
-	echo "UTIL_GREP=$$UTIL_GREP" >> .config; \
-	echo ""; \
-	echo "Configuration saved to .config"
+	@echo "Use 'make menuconfig' or 'make tkconfig' for interactive setup."
 
-# Configuration targets
 menuconfig:
 	@which kconfig-mconf > /dev/null 2>&1 || { echo "kconfig-mconf not found"; exit 1; }
 	kconfig-mconf Kconfig
@@ -192,25 +161,5 @@ menuconfig:
 tkconfig:
 	python3 config.py
 
-.config: Kconfig
-	@echo "Run 'make menuconfig', 'make tkconfig', or 'make config' to configure"
-
 help:
-	@echo "CTK Coreutils Build System"
-	@echo ""
-	@echo "Targets:"
-	@echo "  all        - Build all enabled utilities"
-	@echo "  install    - Install binaries to PREFIX"
-	@echo "  clean      - Remove build artifacts"
-	@echo "  config     - Interactive text-based configuration"
-	@echo "  menuconfig - Text-based configuration (requires kconfig-mconf)"
-	@echo "  tkconfig   - GUI configuration (requires Python3 + Tkinter)"
-	@echo "  help       - Show this help"
-	@echo ""
-	@echo "Configuration variables:"
-	@echo "  BUILD_DIR          - Build directory (default: build)"
-	@echo "  PREFIX             - Installation prefix (default: /usr/local)"
-	@echo "  ENABLE_COLOR       - Enable color support (default: y)"
-	@echo "  OPTIMIZATION_LEVEL - Compiler optimization 0-3 (default: 2)"
-	@echo "  DEBUG_MODE         - Enable debug mode (default: n)"
-	@echo "  STATIC_BUILD       - Build static binaries (default: n)"
+	@echo "Targets: all, install, clean, defconfig, menuconfig, tkconfig"

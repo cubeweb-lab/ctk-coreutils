@@ -1,0 +1,26 @@
+# Embedded / Static Single Binary
+BUILD_DIR=build
+PREFIX=/usr
+ENABLE_COLOR=n
+OPTIMIZATION_LEVEL=s
+DEBUG_MODE=n
+STATIC_BUILD=y
+SINGLE_BINARY=y
+
+# Only essential tools for embedded
+UTIL_LS=y
+UTIL_CAT=y
+UTIL_CP=y
+UTIL_MV=y
+UTIL_RM=y
+UTIL_MKDIR=y
+UTIL_ECHO=y
+UTIL_PWD=y
+UTIL_CHMOD=n
+UTIL_LN=y
+UTIL_HEAD=y
+UTIL_TAIL=y
+UTIL_WC=y
+UTIL_SORT=n
+UTIL_UNIQ=n
+UTIL_GREP=n

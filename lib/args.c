@@ -3,6 +3,7 @@
  */
 
 #include "args.h"
+#include "ctk.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -13,9 +14,17 @@ void args_init(ctk_parser_t *parser) {
     parser->error = 0;
 }
 
-static const ctk_option_t* find_option(const char *arg, const ctk_option_t *options) {
+static const ctk_option_t* find_short_opt(char ch, const ctk_option_t *options) {
     for (int i = 0; options[i].short_opt || options[i].long_opt; i++) {
-        /* Check long option */
+        if (options[i].short_opt && options[i].short_opt[0] == ch) {
+            return &options[i];
+        }
+    }
+    return NULL;
+}
+
+static const ctk_option_t* find_long_opt(const char *arg, const ctk_option_t *options) {
+    for (int i = 0; options[i].short_opt || options[i].long_opt; i++) {
         if (options[i].long_opt && strncmp(arg, "--", 2) == 0) {
             const char *opt_name = arg + 2;
             const char *eq = strchr(opt_name, '=');
@@ -25,13 +34,6 @@ static const ctk_option_t* find_option(const char *arg, const ctk_option_t *opti
                 strlen(options[i].long_opt) == len) {
                 return &options[i];
                 }
-        }
-
-        /* Check short option */
-        if (options[i].short_opt && arg[0] == '-' && arg[1] != '-' && arg[1] != '\0') {
-            if (arg[1] == options[i].short_opt[0] && arg[2] == '\0') {
-                return &options[i];
-            }
         }
     }
     return NULL;
@@ -54,45 +56,67 @@ int args_parse(int argc, char *argv[], const ctk_option_t *options, ctk_parser_t
             break;
         }
 
-        const ctk_option_t *opt = find_option(arg, options);
+        /* Long option */
+        if (arg[1] == '-') {
+            const ctk_option_t *opt = find_long_opt(arg, options);
+            if (!opt) {
+                fprintf(stderr, "Unknown option: %s\n", arg);
+                parser->error = 1;
+                return -1;
+            }
 
-        if (!opt) {
-            fprintf(stderr, "Unknown option: %s\n", arg);
-            parser->error = 1;
-            return -1;
-        }
-
-        switch (opt->type) {
-            case ARG_NONE:
-                if (opt->flag) {
-                    *opt->flag = 1;
-                }
-                break;
-
-            case ARG_REQUIRED:
+            // Handle long option logic (similar to previous version)
+            if (opt->type == ARG_REQUIRED) {
                 parser->optind++;
                 if (parser->optind >= argc) {
                     fprintf(stderr, "Option %s requires an argument\n", arg);
-                    parser->error = 1;
                     return -1;
                 }
                 parser->optarg = argv[parser->optind];
-                if (opt->value) {
-                    *opt->value = parser->optarg;
-                }
-                break;
-
-            case ARG_OPTIONAL:
+                if (opt->value) *opt->value = parser->optarg;
+            } else if (opt->type == ARG_OPTIONAL) {
                 if (parser->optind + 1 < argc && argv[parser->optind + 1][0] != '-') {
                     parser->optind++;
                     parser->optarg = argv[parser->optind];
-                    if (opt->value) {
-                        *opt->value = parser->optarg;
-                    }
+                    if (opt->value) *opt->value = parser->optarg;
                 }
-                break;
+            } else if (opt->flag) {
+                *opt->flag = 1;
+            }
+            parser->optind++;
+            continue;
         }
 
+        /* Short options (handle clustering like -la) */
+        for (int j = 1; arg[j] != '\0'; j++) {
+            char ch = arg[j];
+            const ctk_option_t *opt = find_short_opt(ch, options);
+
+            if (!opt) {
+                fprintf(stderr, "Unknown option: -%c\n", ch);
+                parser->error = 1;
+                return -1;
+            }
+
+            if (opt->type == ARG_NONE) {
+                if (opt->flag) *opt->flag = 1;
+            } else {
+                /* If it requires an argument, the rest of the string or next argv is the arg */
+                if (arg[j+1] != '\0') {
+                    parser->optarg = &arg[j+1];
+                    if (opt->value) *opt->value = parser->optarg;
+                } else {
+                    parser->optind++;
+                    if (parser->optind >= argc) {
+                        fprintf(stderr, "Option -%c requires an argument\n", ch);
+                        return -1;
+                    }
+                    parser->optarg = argv[parser->optind];
+                    if (opt->value) *opt->value = parser->optarg;
+                }
+                break; /* Stop processing this cluster */
+            }
+        }
         parser->optind++;
     }
 
@@ -102,50 +126,26 @@ int args_parse(int argc, char *argv[], const ctk_option_t *options, ctk_parser_t
 void args_print_usage(const char *progname, const char *description,
                       const ctk_option_t *options, const char *arguments_help) {
     printf("Usage: %s [OPTIONS] %s\n", progname, arguments_help ? arguments_help : "");
-
-    if (description) {
-        printf("\n%s\n", description);
-    }
-
+    if (description) printf("\n%s\n", description);
     printf("\nOptions:\n");
 
     for (int i = 0; options[i].short_opt || options[i].long_opt; i++) {
         printf("  ");
+        if (options[i].short_opt) printf("-%s", options[i].short_opt);
+        if (options[i].short_opt && options[i].long_opt) printf(", ");
+        if (options[i].long_opt) printf("--%s", options[i].long_opt);
 
-        if (options[i].short_opt) {
-            printf("-%s", options[i].short_opt);
-        }
+        if (options[i].type == ARG_REQUIRED) printf(" ARG");
+        else if (options[i].type == ARG_OPTIONAL) printf(" [ARG]");
 
-        if (options[i].short_opt && options[i].long_opt) {
-            printf(", ");
-        }
-
-        if (options[i].long_opt) {
-            printf("--%s", options[i].long_opt);
-        }
-
-        if (options[i].type == ARG_REQUIRED) {
-            printf(" ARG");
-        } else if (options[i].type == ARG_OPTIONAL) {
-            printf(" [ARG]");
-        }
-
-        /* Pad to align descriptions */
         int len = 4;
         if (options[i].short_opt) len += 2;
         if (options[i].long_opt) len += 2 + (int)strlen(options[i].long_opt);
         if (options[i].type == ARG_REQUIRED) len += 5;
         if (options[i].type == ARG_OPTIONAL) len += 7;
+        while (len < 30) { printf(" "); len++; }
 
-        while (len < 30) {
-            printf(" ");
-            len++;
-        }
-
-        if (options[i].description) {
-            printf("%s", options[i].description);
-        }
-
+        if (options[i].description) printf("%s", options[i].description);
         printf("\n");
     }
                       }
